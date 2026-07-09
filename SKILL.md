@@ -81,9 +81,12 @@ gh label list --json name --jq '.[].name'
 
 ### Step 1.5: 查重
 
-扫描 Step 1 拿到的 open issue 标题，若存在意图相似的条目：
+两段式：先用 Step 1 拿到的 open issue 列表做近况了解，再针对核心关键词做检索（覆盖 open + closed，能抓到曾以 wontfix 关闭又被重提的需求）：
 
 ```bash
+# 关键词检索，默认覆盖 open 和 closed
+gh search issues --repo "$OWNER/$REPO" "<核心关键词>" --limit 10 --json number,title,state,url
+
 # 获取疑似重复 issue 的正文
 gh issue view <number> --repo "$OWNER/$REPO" --json title,body,labels,assignees
 ```
@@ -139,6 +142,8 @@ gh issue view <number> --repo "$OWNER/$REPO" --json title,body,labels,assignees
 
 > 原则：宁可多问一轮，不要创建出需要关闭重建的 issue。
 
+**豁免**：用户明确说"直接建，不用确认"，或当前处于无人值守/自主执行模式（如 /goal 模式、定时任务、CI 等无法交互的场景）时，跳过提问，直接采用各维度的推荐选项创建，并在 Step 7 的输出摘要中列出所采用的假设。
+
 ### Step 5: 生成 Issue 内容
 
 使用下方模板。**关键**：
@@ -162,22 +167,22 @@ ISSUE_EOF
 Sub-issues 关联：
 
 ```bash
-SUB_URL=$(gh issue create --repo "$OWNER/$REPO" --title "..." --label "..." --body "..." 2>&1)
+SUB_URL=$(gh issue create --repo "$OWNER/$REPO" --title "..." --label "..." --body "...")
 SUB_NUMBER=$(echo "$SUB_URL" | grep -oE '[0-9]+$')
 PARENT_ID=$(gh issue view <parent_number> --repo "$OWNER/$REPO" --json id --jq ".id")
 CHILD_ID=$(gh issue view "$SUB_NUMBER" --repo "$OWNER/$REPO" --json id --jq ".id")
 
-gh api graphql -f query="
-  mutation {
-    addSubIssue(input: {
-      issueId: \"$PARENT_ID\",
-      subIssueId: \"$CHILD_ID\"
-    }) {
+# 用 GraphQL 变量传参，避免字符串拼接转义问题
+gh api graphql -f parentId="$PARENT_ID" -f childId="$CHILD_ID" -f query='
+  mutation($parentId: ID!, $childId: ID!) {
+    addSubIssue(input: {issueId: $parentId, subIssueId: $childId}) {
       issue { title number }
       subIssue { title number }
     }
-  }"
+  }'
 ```
+
+GitLab 环境（glab）的等效命令见 [references/glab.md](references/glab.md)——GitLab 没有 GitHub 式 sub-issue，需用 issue links 表达父子/依赖关系。
 
 ### Step 7: 输出摘要
 
@@ -240,7 +245,7 @@ gh api graphql -f query="
 
 - [ ] [可检查的标准 1]
 - [ ] [可检查的标准 2]
-- [ ] `pnpm run build` 通过，无类型错误
+- [ ] [仓库约定的构建/测试命令]通过（从 CLAUDE.md、package.json、Makefile、CI 配置探测，如 `pnpm run build`、`cargo test`）
 
 ## 关联
 
