@@ -37,16 +37,19 @@ ISSUE_EOF
 
 GitLab 没有 GitHub 式 sub-issue（层级化 work item 属于较新版本/付费功能，不依赖它）。用两个机制组合表达父子关系：
 
-**1. Issue links 表达依赖**（从子 issue 视角，`blocks` = 子任务阻塞父任务完成）：
+**1. Issue links 表达关联**（从子 issue 视角指向父 issue）：
 
 ```bash
 glab api "projects/:id/issues/<child_iid>/links" -X POST \
   -f target_project_id="<project_id>" \
   -f target_issue_iid="<parent_iid>" \
-  -f link_type="blocks"
+  -f link_type="relates_to"
 ```
 
-无明确依赖、仅需关联时用 `link_type="relates_to"`。
+`relates_to` 在所有版本可用。`blocks` 与 `is_blocked_by` 属于 Premium/Ultimate；在 CE 实例上
+传它们会返回 `HTTP 400: link_type does not have a valid value`。用
+`glab api metadata | jq .enterprise` 判断实例版本，或直接用 `relates_to` 并在父 issue 的任务
+清单里表达依赖顺序。
 
 **2. 父 issue 正文维护任务清单**（GitLab 会自动渲染进度）：
 
